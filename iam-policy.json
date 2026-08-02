@@ -1,0 +1,67 @@
+{
+  "Version": "2012-10-17",
+  "Comment": [
+    "Least-privilege additions for UC-11 cloud workload containment and its",
+    "restore counterpart. Everything else the use case needs (describe*,",
+    "security-group create and rule edits, RunInstances, CreateTags on",
+    "instances) already works with the identity behind the aws-lab /",
+    "aws-extended-lab configurations.",
+    "",
+    "ModifyInstanceAttribute serves both halves: containment replaces the",
+    "instance's security groups with the quarantine group, and restore replaces",
+    "them with the list recorded in the case. There is no narrower action for",
+    "either -- AWS models both as the same attribute write, which is also why it",
+    "keeps no history of what the previous value was.",
+    "",
+    "DeleteSnapshot is the one grant here that deserves an argument rather than",
+    "a line. It exists so the demo lab does not accumulate forensic snapshots",
+    "indefinitely, and it is used only by deploy_and_test.py --cleanup, never by",
+    "a playbook. In a customer account, giving the identity that runs a",
+    "containment playbook the ability to delete snapshots means the automation",
+    "can destroy the evidence it just took. Two ways to keep the convenience",
+    "without that: put cleanup on a separate identity from the one the connector",
+    "configuration uses, or tag snapshots at creation and add a Condition of",
+    "\"StringEquals\": {\"aws:ResourceTag/purpose\": \"<your value>\"} to the",
+    "statement below -- which requires the containment playbook to write that",
+    "tag, since the snapshots it takes today carry none.",
+    "",
+    "Replace ACCOUNT_ID and REGION before applying."
+  ],
+  "Statement": [
+    {
+      "Sid": "PreserveEvidenceBeforeContainment",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSnapshot",
+      "Resource": [
+        "arn:aws:ec2:REGION:ACCOUNT_ID:volume/*",
+        "arn:aws:ec2:REGION::snapshot/*"
+      ]
+    },
+    {
+      "Sid": "TagTheSnapshotAsItIsCreated",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": "arn:aws:ec2:REGION::snapshot/*",
+      "Condition": {
+        "StringEquals": {
+          "ec2:CreateAction": "CreateSnapshot"
+        }
+      }
+    },
+    {
+      "Sid": "QuarantineAndRestoreByReplacingSecurityGroups",
+      "Effect": "Allow",
+      "Action": "ec2:ModifyInstanceAttribute",
+      "Resource": [
+        "arn:aws:ec2:REGION:ACCOUNT_ID:instance/*",
+        "arn:aws:ec2:REGION:ACCOUNT_ID:security-group/*"
+      ]
+    },
+    {
+      "Sid": "LabHousekeepingOnlyReadTheCommentAbove",
+      "Effect": "Allow",
+      "Action": "ec2:DeleteSnapshot",
+      "Resource": "arn:aws:ec2:REGION::snapshot/*"
+    }
+  ]
+}

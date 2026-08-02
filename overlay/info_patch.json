@@ -1,0 +1,155 @@
+{
+  "_comment": [
+    "Overlay applied to the vendor AWS connector's info.json by build.py.",
+    "'metadata' replaces top-level keys. 'operations' are appended.",
+    "The 'assume_role' parameter is copied in from the vendor definition at",
+    "build time so it stays identical to every other operation's."
+  ],
+
+  "metadata": {
+    "name": "aws-extended",
+    "label": "AWS EC2 (Extended)",
+    "version": "1.0.0",
+    "publisher": "Community",
+    "cs_approved": false,
+    "cs_compatible": true,
+    "help_online": "",
+    "description": "A clone of the AWS EC2 connector that adds a generic boto3 passthrough operation, so any AWS API action can be called without waiting for a curated operation to exist. Also repairs security-group rule operations, where the platform's numeric-string coercion makes IpProtocol '-1' (all protocols) unreachable. Installs alongside the stock connector and needs its own configuration."
+  },
+
+  "operations": [
+    {
+      "operation": "generic_action",
+      "title": "Generic AWS API Action",
+      "category": "investigation",
+      "annotation": "generic_action",
+      "description": "Calls any boto3 client method on any AWS service. Supply the service, the boto3 method name, and a JSON object of keyword arguments. Passing arguments as a JSON string preserves their types, which the platform's own parameter handling does not.",
+      "enabled": true,
+      "parameters": [
+        {
+          "title": "AWS Service",
+          "required": true,
+          "editable": true,
+          "visible": true,
+          "type": "text",
+          "name": "service",
+          "placeholder": "e.g. ec2",
+          "tooltip": "boto3 service name, lowercase.",
+          "description": "The boto3 service name, in lowercase, e.g. ec2, iam, s3, cloudtrail, guardduty."
+        },
+        {
+          "title": "API Action",
+          "required": true,
+          "editable": true,
+          "visible": true,
+          "type": "text",
+          "name": "api_action",
+          "placeholder": "e.g. describe_instances",
+          "tooltip": "boto3 client method name, snake_case.",
+          "description": "The boto3 client method name in snake_case, e.g. describe_instances, not the API name DescribeInstances."
+        },
+        {
+          "title": "Payload",
+          "required": false,
+          "editable": true,
+          "visible": true,
+          "type": "text",
+          "name": "payload",
+          "placeholder": "{\"InstanceIds\": [\"i-0123456789abcdef0\"]}",
+          "tooltip": "JSON object of boto3 keyword arguments.",
+          "description": "A JSON object of keyword arguments passed straight to the boto3 method. Keep it as a JSON string: values inside a string are never retyped by the platform, so \"-1\" stays a string."
+        },
+        {
+          "title": "Paginate Results",
+          "required": false,
+          "editable": true,
+          "visible": true,
+          "type": "checkbox",
+          "name": "paginate",
+          "value": false,
+          "tooltip": "Walk every page and merge the results.",
+          "description": "Walk every page of a paginated API and merge the list values, adding a PageCount. Without this a large account returns only the first page, which reads as a complete answer when it is not."
+        },
+        {
+          "title": "Read Only Mode",
+          "required": false,
+          "editable": true,
+          "visible": true,
+          "type": "checkbox",
+          "name": "read_only",
+          "value": false,
+          "tooltip": "Refuse any action that is not a read.",
+          "description": "Refuse any API action that does not begin with describe_, get_, list_, search_, lookup_ or batch_get_. Useful when the operation is exposed to an enrichment playbook that should never mutate the account."
+        }
+      ],
+      "output_schema": {}
+    },
+
+    {
+      "operation": "generic_resource_action",
+      "title": "Generic AWS Resource Action",
+      "category": "containment",
+      "annotation": "generic_resource_action",
+      "description": "Calls a method on a boto3 resource object rather than a client, for the AWS operations only reachable that way. Supply the resource class and its identifier, then the method and its keyword arguments.",
+      "enabled": true,
+      "parameters": [
+        {
+          "title": "AWS Service",
+          "required": true,
+          "editable": true,
+          "visible": true,
+          "type": "text",
+          "name": "service",
+          "placeholder": "e.g. ec2",
+          "tooltip": "boto3 service name, lowercase.",
+          "description": "The boto3 service name, in lowercase, e.g. ec2."
+        },
+        {
+          "title": "Resource Class",
+          "required": true,
+          "editable": true,
+          "visible": true,
+          "type": "text",
+          "name": "resource_class",
+          "placeholder": "e.g. SecurityGroup",
+          "tooltip": "boto3 resource class name.",
+          "description": "The boto3 resource class, e.g. SecurityGroup, Instance, Volume, Snapshot."
+        },
+        {
+          "title": "Resource ID",
+          "required": true,
+          "editable": true,
+          "visible": true,
+          "type": "text",
+          "name": "resource_id",
+          "placeholder": "e.g. sg-0123456789abcdef0",
+          "tooltip": "Identifier passed to the resource class.",
+          "description": "The identifier passed to the resource class constructor."
+        },
+        {
+          "title": "API Action",
+          "required": true,
+          "editable": true,
+          "visible": true,
+          "type": "text",
+          "name": "api_action",
+          "placeholder": "e.g. revoke_egress",
+          "tooltip": "Method name on the resource object.",
+          "description": "The method to call on the resource object, in snake_case."
+        },
+        {
+          "title": "Payload",
+          "required": false,
+          "editable": true,
+          "visible": true,
+          "type": "text",
+          "name": "payload",
+          "placeholder": "{\"IpPermissions\": [{\"IpProtocol\": \"-1\", \"IpRanges\": [{\"CidrIp\": \"0.0.0.0/0\"}]}]}",
+          "tooltip": "JSON object of keyword arguments.",
+          "description": "A JSON object of keyword arguments passed straight to the resource method."
+        }
+      ],
+      "output_schema": {}
+    }
+  ]
+}

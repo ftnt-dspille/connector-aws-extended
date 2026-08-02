@@ -1,0 +1,16 @@
+# Vendor source fetched by build.py, and build output.
+vendor/
+dist/
+
+# Credentials -- never commit.
+.env*
+
+# Python
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+.DS_Store
