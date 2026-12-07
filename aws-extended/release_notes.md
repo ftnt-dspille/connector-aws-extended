@@ -1,3 +1,14 @@
+#### 1.0.1
+
+- New sample playbook collection **Sample - AWS EC2 (Extended) - 1.0.1** (`playbooks/playbooks.yaml`,
+  compiled to `playbooks/playbooks.json`). Three use cases: **Instance Health Triage** (state, then AWS
+  system and instance status checks, with a healthy, initialising or impaired verdict; it never reboots
+  or stops), **Inventory and Tag Instance Owner** (reads the instance, and writes the owner tag only after
+  an analyst approves it on a form, then reads it back) and **Security Group Exposure Check** (scans
+  every security group across all pages for IPv4 0.0.0.0/0 rules outside ports 80 and 443, flags
+  sensitive ports, and changes nothing).
+- No operation or parameter change: the connector behaves as in 1.0.0.
+
 #### 1.0.0
 
 Initial release. A clone of the Fortinet **AWS EC2** connector (`aws` 3.1.2) with

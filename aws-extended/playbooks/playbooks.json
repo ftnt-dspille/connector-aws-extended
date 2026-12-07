@@ -1,0 +1,1393 @@
+{
+  "type": "workflow_collections",
+  "macros": [],
+  "exported_tags": [],
+  "data": [
+    {
+      "@type": "WorkflowCollection",
+      "name": "Sample - AWS EC2 (Extended) - 1.0.1",
+      "description": "Use-case playbooks for the AWS EC2 (Extended) connector. They triage one instance's health from its state and status checks, tag an instance's owner after an analyst approves it, and scan every security group for world-open (0.0.0.0/0) rules outside the web ports.",
+      "visible": true,
+      "image": null,
+      "uuid": "1217eee2-a3d9-5da5-a016-c0fcd787d520",
+      "recordTags": [],
+      "workflows": [
+        {
+          "@type": "Workflow",
+          "name": "Instance Health Triage",
+          "aliasName": null,
+          "tag": "#AWS EC2",
+          "recordTags": [],
+          "description": "Problem: an EC2 instance is reported as down or slow and the analyst needs to know, before touching it, whether AWS itself sees a fault. This playbook reads the instance, stops early if it is not running (a stopped instance is a decision, not a fault), reads its system and instance status checks, and says healthy, still initialising, or impaired with the next step. It never reboots or stops the instance.",
+          "isActive": true,
+          "debug": false,
+          "singleRecordExecution": false,
+          "remoteExecutableFlag": 0,
+          "parameters": [],
+          "synchronous": false,
+          "lastModifyDate": 1796687564,
+          "collection": "/api/3/workflow_collections/1217eee2-a3d9-5da5-a016-c0fcd787d520",
+          "versions": [],
+          "triggerStep": "/api/3/workflow_steps/8eb60348-4c05-538f-91ef-572b5292d2e7",
+          "steps": [
+            {
+              "@type": "WorkflowStep",
+              "name": "Start",
+              "description": null,
+              "arguments": {
+                "inputVariables": [
+                  {
+                    "name": "instance_id",
+                    "label": "EC2 instance ID (e.g. i-0123456789abcdef0)",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  }
+                ],
+                "title": "Instance Health Triage",
+                "resources": [
+                  "alerts"
+                ],
+                "route": "e8132ab3-6543-5d4e-a0dd-07d9be4c9f75",
+                "step_variables": {
+                  "input": {
+                    "params": {
+                      "instance_id": "{{vars.request.data[\"instance_id\"]}}"
+                    },
+                    "records": "{{vars.input.records}}"
+                  }
+                },
+                "triggerOnSource": true,
+                "triggerOnReplicate": false,
+                "noRecordExecution": true,
+                "singleRecordExecution": false,
+                "__triggerLimit": true,
+                "executeButtonText": "Execute",
+                "showToasterMessage": {
+                  "visible": false,
+                  "messageVisible": true
+                },
+                "displayConditions": {
+                  "alerts": {
+                    "sort": [],
+                    "limit": 30,
+                    "logic": "AND",
+                    "filters": []
+                  }
+                }
+              },
+              "status": null,
+              "top": "120",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/f414d039-bb0d-4e59-9c39-a8f1e880b18a",
+              "group": null,
+              "uuid": "8eb60348-4c05-538f-91ef-572b5292d2e7"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Prepare",
+              "description": null,
+              "arguments": {
+                "instance_id": "{{ vars.input.params.instance_id | trim }}"
+              },
+              "status": null,
+              "top": "250",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "a591c58e-9f3e-526f-be64-e41778d2ff08"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Describe Instance",
+              "description": null,
+              "arguments": {
+                "connector": "aws-extended",
+                "operation": "describe_instance",
+                "params": {
+                  "instance_id": "{{ vars.instance_id }}"
+                },
+                "ignore_errors": true,
+                "version": "1.0.1",
+                "name": "AWS EC2 (Extended)",
+                "operationTitle": "Get Instance Details",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "380",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "769db637-ba8c-5f67-9490-550eadee4bf9"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Instance Found",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "instance returned",
+                    "condition": "{{ vars.steps.Describe_Instance.data is defined and vars.steps.Describe_Instance.data is not none and vars.steps.Describe_Instance.data.Reservations | length > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/5d3d936e-862b-5cc1-a4bb-6dd75d2554b1",
+                    "step_name": "Check State"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/af8abb03-7219-5e26-81c4-ca02735c3d4e",
+                    "step_name": "Summarize Not Found"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "510",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "afa5d73e-81d4-58ef-a2a1-81971f8c3ae0"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Check State",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "instance is running",
+                    "condition": "{{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].State.Name == 'running' }}",
+                    "step_iri": "/api/3/workflow_steps/0ec074e4-a82c-5d9b-8c48-152f528af0ce",
+                    "step_name": "Get Status Checks"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/16f26115-fb41-5b67-9c01-79fae657c949",
+                    "step_name": "Summarize Not Running"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "640",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "5d3d936e-862b-5cc1-a4bb-6dd75d2554b1"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Get Status Checks",
+              "description": null,
+              "arguments": {
+                "connector": "aws-extended",
+                "operation": "generic_action",
+                "params": {
+                  "service": "ec2",
+                  "api_action": "describe_instance_status",
+                  "payload": "{{ {'InstanceIds': [vars.instance_id], 'IncludeAllInstances': true} | tojson }}",
+                  "paginate": false,
+                  "read_only": true
+                },
+                "ignore_errors": true,
+                "version": "1.0.1",
+                "name": "AWS EC2 (Extended)",
+                "operationTitle": "Generic AWS API Action",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "770",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "0ec074e4-a82c-5d9b-8c48-152f528af0ce"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Status Decision",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "both status checks ok",
+                    "condition": "{{ vars.steps.Get_Status_Checks.data is defined and vars.steps.Get_Status_Checks.data is not none and vars.steps.Get_Status_Checks.data.InstanceStatuses | length > 0 and vars.steps.Get_Status_Checks.data.InstanceStatuses[0].SystemStatus.Status == 'ok' and vars.steps.Get_Status_Checks.data.InstanceStatuses[0].InstanceStatus.Status == 'ok' }}",
+                    "step_iri": "/api/3/workflow_steps/64bc147e-0e54-5d7c-b6d6-bd0bf9d4aa0f",
+                    "step_name": "Summarize Healthy"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/817eb6f3-9867-5101-afe2-5697779da7b4",
+                    "step_name": "Summarize Impaired"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "900",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "7c5c45e7-5b67-59d7-b753-392a992dc855"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Healthy",
+              "description": null,
+              "arguments": {
+                "summary": "{%- set i = vars.steps.Describe_Instance.data.Reservations[0].Instances[0] -%}\n{%- set s = vars.steps.Get_Status_Checks.data.InstanceStatuses[0] -%}\nInstance {{ vars.instance_id }} ({{ i.InstanceType }}, {{ i.Placement.AvailabilityZone }}) is running and AWS reports both status checks as ok.\nSystem status: {{ s.SystemStatus.Status }}. Instance status: {{ s.InstanceStatus.Status }}.\nDecision: healthy from AWS's view. If an application is still failing, investigate inside the instance; no AWS action is needed.\n"
+              },
+              "status": null,
+              "top": "1030",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "64bc147e-0e54-5d7c-b6d6-bd0bf9d4aa0f"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Impaired",
+              "description": null,
+              "arguments": {
+                "summary": "{%- set ok = vars.steps.Get_Status_Checks.data if (vars.steps.Get_Status_Checks.data is defined and vars.steps.Get_Status_Checks.data is not none) else none -%}\n{%- set st = ok.InstanceStatuses[0] if (ok is not none and ok.InstanceStatuses | length > 0) else none -%}\n{%- if st is none -%}\nInstance {{ vars.instance_id }} is running but AWS returned no status record yet. A freshly started instance needs a few minutes to report status. Run this triage again shortly. No change was made.\n{%- else -%}\nInstance {{ vars.instance_id }} is running and AWS reports a problem: system status {{ st.SystemStatus.Status }}, instance status {{ st.InstanceStatus.Status }}.\nDecision: {{ 'still initialising, wait and run again' if (st.SystemStatus.Status == 'initializing' or st.InstanceStatus.Status == 'initializing') else 'impaired, an analyst must decide the recovery (reboot, or stop and start for a host fault). No change was made by this playbook.' }}\n{%- endif %}\n"
+              },
+              "status": null,
+              "top": "1030",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "817eb6f3-9867-5101-afe2-5697779da7b4"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Not Running",
+              "description": null,
+              "arguments": {
+                "summary": "Instance {{ vars.instance_id }} is {{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].State.Name }}, not running, so AWS status checks do not apply. Decision: if the instance should be running, start it through the approved change process; this playbook made no change."
+              },
+              "status": null,
+              "top": "770",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "16f26115-fb41-5b67-9c01-79fae657c949"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Not Found",
+              "description": null,
+              "arguments": {
+                "summary": "Instance {{ vars.instance_id }} was not returned by AWS. Check the ID and the region in the connector configuration. No change was made."
+              },
+              "status": null,
+              "top": "640",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "af8abb03-7219-5e26-81c4-ca02735c3d4e"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "End",
+              "description": null,
+              "arguments": {
+                "connector": "cyops_utilities",
+                "operation": "no_op",
+                "config": "",
+                "params": {},
+                "version": "3.7.2",
+                "name": "Utilities",
+                "operationTitle": "Utils: No Operation",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1160",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "b2a298a2-7d9e-5dcb-817a-484fc83f4149"
+            }
+          ],
+          "routes": [
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start -> Prepare",
+              "targetStep": "/api/3/workflow_steps/a591c58e-9f3e-526f-be64-e41778d2ff08",
+              "sourceStep": "/api/3/workflow_steps/8eb60348-4c05-538f-91ef-572b5292d2e7",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "bb713a31-f339-5f62-9460-8459bf76b49c"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Prepare -> Describe Instance",
+              "targetStep": "/api/3/workflow_steps/769db637-ba8c-5f67-9490-550eadee4bf9",
+              "sourceStep": "/api/3/workflow_steps/a591c58e-9f3e-526f-be64-e41778d2ff08",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "7cc0f42c-c07f-5139-bc91-87ab8eebe539"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Describe Instance -> Instance Found",
+              "targetStep": "/api/3/workflow_steps/afa5d73e-81d4-58ef-a2a1-81971f8c3ae0",
+              "sourceStep": "/api/3/workflow_steps/769db637-ba8c-5f67-9490-550eadee4bf9",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "d3ad5f3c-1bd9-5987-ba56-9546860910fb"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Instance Found -> Check State",
+              "targetStep": "/api/3/workflow_steps/5d3d936e-862b-5cc1-a4bb-6dd75d2554b1",
+              "sourceStep": "/api/3/workflow_steps/afa5d73e-81d4-58ef-a2a1-81971f8c3ae0",
+              "label": "instance returned",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "6af34033-66cb-569a-a8db-688b7c2e0dcd"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Instance Found -> Summarize Not Found",
+              "targetStep": "/api/3/workflow_steps/af8abb03-7219-5e26-81c4-ca02735c3d4e",
+              "sourceStep": "/api/3/workflow_steps/afa5d73e-81d4-58ef-a2a1-81971f8c3ae0",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "ff17f559-cd7f-5948-96fa-b1788d3c0439"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Check State -> Get Status Checks",
+              "targetStep": "/api/3/workflow_steps/0ec074e4-a82c-5d9b-8c48-152f528af0ce",
+              "sourceStep": "/api/3/workflow_steps/5d3d936e-862b-5cc1-a4bb-6dd75d2554b1",
+              "label": "instance is running",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "ea2e556a-c506-5c63-a2e4-7b00aa463566"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Check State -> Summarize Not Running",
+              "targetStep": "/api/3/workflow_steps/16f26115-fb41-5b67-9c01-79fae657c949",
+              "sourceStep": "/api/3/workflow_steps/5d3d936e-862b-5cc1-a4bb-6dd75d2554b1",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "b6a24d77-d9b3-5178-813f-5dab20be194e"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Get Status Checks -> Status Decision",
+              "targetStep": "/api/3/workflow_steps/7c5c45e7-5b67-59d7-b753-392a992dc855",
+              "sourceStep": "/api/3/workflow_steps/0ec074e4-a82c-5d9b-8c48-152f528af0ce",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "268214c4-bc52-5484-afba-c87e8d427f0a"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Status Decision -> Summarize Healthy",
+              "targetStep": "/api/3/workflow_steps/64bc147e-0e54-5d7c-b6d6-bd0bf9d4aa0f",
+              "sourceStep": "/api/3/workflow_steps/7c5c45e7-5b67-59d7-b753-392a992dc855",
+              "label": "both status checks ok",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "072b47ac-dbe6-583d-a288-f6417255f298"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Status Decision -> Summarize Impaired",
+              "targetStep": "/api/3/workflow_steps/817eb6f3-9867-5101-afe2-5697779da7b4",
+              "sourceStep": "/api/3/workflow_steps/7c5c45e7-5b67-59d7-b753-392a992dc855",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "4538e1cf-8ea2-559c-8cd8-659eebff64b4"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Healthy -> End",
+              "targetStep": "/api/3/workflow_steps/b2a298a2-7d9e-5dcb-817a-484fc83f4149",
+              "sourceStep": "/api/3/workflow_steps/64bc147e-0e54-5d7c-b6d6-bd0bf9d4aa0f",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "383c9956-080a-5976-8865-7b49b6d33424"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Impaired -> End",
+              "targetStep": "/api/3/workflow_steps/b2a298a2-7d9e-5dcb-817a-484fc83f4149",
+              "sourceStep": "/api/3/workflow_steps/817eb6f3-9867-5101-afe2-5697779da7b4",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "d74ddfcb-29f0-5c18-bc93-38d83868d66f"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Not Running -> End",
+              "targetStep": "/api/3/workflow_steps/b2a298a2-7d9e-5dcb-817a-484fc83f4149",
+              "sourceStep": "/api/3/workflow_steps/16f26115-fb41-5b67-9c01-79fae657c949",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "204330b6-6ebd-57a4-b40e-09213df4dfc1"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Not Found -> End",
+              "targetStep": "/api/3/workflow_steps/b2a298a2-7d9e-5dcb-817a-484fc83f4149",
+              "sourceStep": "/api/3/workflow_steps/af8abb03-7219-5e26-81c4-ca02735c3d4e",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "2f60e58b-fba6-5a2a-9039-4661218c7c76"
+            }
+          ],
+          "groups": [],
+          "priority": "/api/3/picklists/9e8d41e4-8ada-4a2c-bd02-07f62c6d0a00",
+          "playbookOrigin": null,
+          "isEditable": true,
+          "uuid": "0a4f6f54-c2c5-5dd2-95bd-5749c5772e40",
+          "owners": [],
+          "isPrivate": false
+        },
+        {
+          "@type": "Workflow",
+          "name": "Inventory and Tag Instance Owner",
+          "aliasName": null,
+          "tag": "#AWS EC2",
+          "recordTags": [],
+          "description": "Problem: an instance has no owner tag, so nobody is accountable for its cost or its patching. This playbook reads the instance inventory (state, type, zone and current tag keys), checks whether the owner tag is already set to the requested value, and if not asks an analyst to approve the tag on a form. Only an approved request writes the tag, and the playbook reads the instance back to confirm it.",
+          "isActive": true,
+          "debug": false,
+          "singleRecordExecution": false,
+          "remoteExecutableFlag": 0,
+          "parameters": [],
+          "synchronous": false,
+          "lastModifyDate": 1796687564,
+          "collection": "/api/3/workflow_collections/1217eee2-a3d9-5da5-a016-c0fcd787d520",
+          "versions": [],
+          "triggerStep": "/api/3/workflow_steps/4e8c3f80-24ec-5dd8-b61c-42213e10e4a0",
+          "steps": [
+            {
+              "@type": "WorkflowStep",
+              "name": "Start",
+              "description": null,
+              "arguments": {
+                "inputVariables": [
+                  {
+                    "name": "instance_id",
+                    "label": "EC2 instance ID",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "owner_tag_key",
+                    "label": "Tag key (blank = Owner)",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "owner_tag_value",
+                    "label": "Owner value to set (e.g. team name)",
+                    "formType": "text",
+                    "dataType": "text",
+                    "type": "string"
+                  }
+                ],
+                "title": "Inventory and Tag Instance Owner",
+                "resources": [
+                  "alerts"
+                ],
+                "route": "ae9c7275-5130-5f71-b5fa-5a5ed81f39e1",
+                "step_variables": {
+                  "input": {
+                    "params": {
+                      "instance_id": "{{vars.request.data[\"instance_id\"]}}",
+                      "owner_tag_key": "{{vars.request.data[\"owner_tag_key\"]}}",
+                      "owner_tag_value": "{{vars.request.data[\"owner_tag_value\"]}}"
+                    },
+                    "records": "{{vars.input.records}}"
+                  }
+                },
+                "triggerOnSource": true,
+                "triggerOnReplicate": false,
+                "noRecordExecution": true,
+                "singleRecordExecution": false,
+                "__triggerLimit": true,
+                "executeButtonText": "Execute",
+                "showToasterMessage": {
+                  "visible": false,
+                  "messageVisible": true
+                },
+                "displayConditions": {
+                  "alerts": {
+                    "sort": [],
+                    "limit": 30,
+                    "logic": "AND",
+                    "filters": []
+                  }
+                }
+              },
+              "status": null,
+              "top": "120",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/f414d039-bb0d-4e59-9c39-a8f1e880b18a",
+              "group": null,
+              "uuid": "4e8c3f80-24ec-5dd8-b61c-42213e10e4a0"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Prepare",
+              "description": null,
+              "arguments": {
+                "instance_id": "{{ vars.input.params.instance_id | trim }}",
+                "tag_key": "{{ vars.input.params.owner_tag_key | default('', true) | trim or 'Owner' }}",
+                "tag_value": "{{ vars.input.params.owner_tag_value | trim }}"
+              },
+              "status": null,
+              "top": "250",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "f367c698-9a18-5db7-834d-95f7f8a6e78d"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Describe Instance",
+              "description": null,
+              "arguments": {
+                "connector": "aws-extended",
+                "operation": "describe_instance",
+                "params": {
+                  "instance_id": "{{ vars.instance_id }}"
+                },
+                "ignore_errors": true,
+                "version": "1.0.1",
+                "name": "AWS EC2 (Extended)",
+                "operationTitle": "Get Instance Details",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "380",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "9187364a-03ae-5050-ba47-3900aa352bfd"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Instance Found",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "instance returned",
+                    "condition": "{{ vars.steps.Describe_Instance.data is defined and vars.steps.Describe_Instance.data is not none and vars.steps.Describe_Instance.data.Reservations | length > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/9fecd26d-aee7-5a9b-b3e4-9801927082e7",
+                    "step_name": "Already Tagged"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/8fc5066c-068f-517d-9ac7-2e599826bea6",
+                    "step_name": "Summarize Not Found"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "510",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "be373fed-1760-531f-b8da-5aec45bcf8eb"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Already Tagged",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "owner tag already set to the value",
+                    "condition": "{{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].Tags | default([]) | selectattr('Key', 'equalto', vars.tag_key) | selectattr('Value', 'equalto', vars.tag_value) | list | length > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/6e82be2b-1055-5108-8682-4366ca0b65cf",
+                    "step_name": "Summarize Already Tagged"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/e489781e-d367-5253-8484-6fcd358cec5c",
+                    "step_name": "Ask For Approval"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "640",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "9fecd26d-aee7-5a9b-b3e4-9801927082e7"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Ask For Approval",
+              "description": "Set {{ vars.tag_key }}={{ vars.tag_value }} on instance {{ vars.instance_id }}. Current tag keys on the instance: {{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].Tags | default([]) | map(attribute='Key') | list | join(', ') or 'none' }}. Approving writes one tag and changes nothing else.",
+              "arguments": {
+                "type": "DecisionBased",
+                "input": {
+                  "schema": {
+                    "title": "Approve owner tag on {{ vars.instance_id }}?",
+                    "description": "Set {{ vars.tag_key }}={{ vars.tag_value }} on instance {{ vars.instance_id }}. Current tag keys on the instance: {{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].Tags | default([]) | map(attribute='Key') | list | join(', ') or 'none' }}. Approving writes one tag and changes nothing else.",
+                    "inputVariables": []
+                  }
+                },
+                "record": "",
+                "is_approval": false,
+                "isRecordLinked": false,
+                "owner_detail": {
+                  "isAssigned": false
+                },
+                "step_variables": [],
+                "response_mapping": {
+                  "options": [
+                    {
+                      "option": "Approve",
+                      "primary": true,
+                      "step_iri": "/api/3/workflow_steps/83537e80-65a8-5c43-b064-4477cce04e4a"
+                    },
+                    {
+                      "option": "Reject",
+                      "step_iri": "/api/3/workflow_steps/d99ed9dc-16b5-5112-9290-c4aba3e2c0ee"
+                    }
+                  ],
+                  "duplicateOption": false,
+                  "customSuccessMessage": "Awaiting Playbook resumed successfully."
+                },
+                "email_notification": {
+                  "enabled": false,
+                  "smtpParameters": []
+                },
+                "inline_channel_list": [],
+                "external_channel_list": [],
+                "unauthenticated_input": false
+              },
+              "status": null,
+              "top": "770",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/fc04082a-d7dc-4299-96fb-6837b1baa0fe",
+              "group": null,
+              "uuid": "e489781e-d367-5253-8484-6fcd358cec5c"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Add Owner Tag",
+              "description": null,
+              "arguments": {
+                "connector": "aws-extended",
+                "operation": "add_tag_to_instance",
+                "params": {
+                  "instance_id": "{{ vars.instance_id }}",
+                  "tag_key": "{{ vars.tag_key }}",
+                  "tag_value": "{{ vars.tag_value }}"
+                },
+                "ignore_errors": true,
+                "version": "1.0.1",
+                "name": "AWS EC2 (Extended)",
+                "operationTitle": "Add Instance Tag",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "900",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "83537e80-65a8-5c43-b064-4477cce04e4a"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Read Back",
+              "description": null,
+              "arguments": {
+                "connector": "aws-extended",
+                "operation": "describe_instance",
+                "params": {
+                  "instance_id": "{{ vars.instance_id }}"
+                },
+                "ignore_errors": true,
+                "version": "1.0.1",
+                "name": "AWS EC2 (Extended)",
+                "operationTitle": "Get Instance Details",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "1030",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "fb60c56b-9dab-5fca-bade-32676f067a84"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Check Tag Landed",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "tag present on read-back",
+                    "condition": "{{ vars.steps.Read_Back.data is defined and vars.steps.Read_Back.data is not none and vars.steps.Read_Back.data.Reservations[0].Instances[0].Tags | default([]) | selectattr('Key', 'equalto', vars.tag_key) | selectattr('Value', 'equalto', vars.tag_value) | list | length > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/b426225d-57d7-5cb0-a13c-7e0047ae544c",
+                    "step_name": "Summarize Tagged"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/25c5a86f-f463-50d8-bf78-8a6ffc382ebf",
+                    "step_name": "Summarize Tag Unverified"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "1160",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "e45c2a5b-b5b5-5785-9961-410ba8668ae4"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Tagged",
+              "description": null,
+              "arguments": {
+                "summary": "Owner tag set on {{ vars.instance_id }}: {{ vars.tag_key }}={{ vars.tag_value }}. Read back from AWS: the tag is present. Instance state is {{ vars.steps.Read_Back.data.Reservations[0].Instances[0].State.Name }}; nothing else was changed."
+              },
+              "status": null,
+              "top": "1290",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "b426225d-57d7-5cb0-a13c-7e0047ae544c"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Tag Unverified",
+              "description": null,
+              "arguments": {
+                "summary": "The tag write on {{ vars.instance_id }} was requested but the read-back does not show {{ vars.tag_key }}={{ vars.tag_value }}. Check the instance in the AWS console and the connector's IAM permission for ec2:CreateTags."
+              },
+              "status": null,
+              "top": "1290",
+              "left": "880",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "25c5a86f-f463-50d8-bf78-8a6ffc382ebf"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Already Tagged",
+              "description": null,
+              "arguments": {
+                "summary": "No change: {{ vars.instance_id }} already has {{ vars.tag_key }}={{ vars.tag_value }}. Instance state {{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].State.Name }}, type {{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].InstanceType }}."
+              },
+              "status": null,
+              "top": "770",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "6e82be2b-1055-5108-8682-4366ca0b65cf"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Rejected",
+              "description": null,
+              "arguments": {
+                "summary": "No change: the owner tag on {{ vars.instance_id }} was rejected by the analyst. The instance is as it was."
+              },
+              "status": null,
+              "top": "900",
+              "left": "880",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "d99ed9dc-16b5-5112-9290-c4aba3e2c0ee"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Not Found",
+              "description": null,
+              "arguments": {
+                "summary": "Instance {{ vars.instance_id }} was not returned by AWS. Check the ID and the region in the connector configuration. No tag was written."
+              },
+              "status": null,
+              "top": "640",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "8fc5066c-068f-517d-9ac7-2e599826bea6"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "End",
+              "description": null,
+              "arguments": {
+                "connector": "cyops_utilities",
+                "operation": "no_op",
+                "config": "",
+                "params": {},
+                "version": "3.7.2",
+                "name": "Utilities",
+                "operationTitle": "Utils: No Operation",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1420",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "3fcb49cb-adff-5a20-865a-c6fb10f036fd"
+            }
+          ],
+          "routes": [
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start -> Prepare",
+              "targetStep": "/api/3/workflow_steps/f367c698-9a18-5db7-834d-95f7f8a6e78d",
+              "sourceStep": "/api/3/workflow_steps/4e8c3f80-24ec-5dd8-b61c-42213e10e4a0",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "749c5d0f-7f8d-5bc2-9b1a-1fc6f50ef250"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Prepare -> Describe Instance",
+              "targetStep": "/api/3/workflow_steps/9187364a-03ae-5050-ba47-3900aa352bfd",
+              "sourceStep": "/api/3/workflow_steps/f367c698-9a18-5db7-834d-95f7f8a6e78d",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "4fcf1241-a444-5b81-a192-f7c7ab9304f4"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Describe Instance -> Instance Found",
+              "targetStep": "/api/3/workflow_steps/be373fed-1760-531f-b8da-5aec45bcf8eb",
+              "sourceStep": "/api/3/workflow_steps/9187364a-03ae-5050-ba47-3900aa352bfd",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "90fe4db7-57e9-536a-8eea-b6c30126b9ca"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Instance Found -> Already Tagged",
+              "targetStep": "/api/3/workflow_steps/9fecd26d-aee7-5a9b-b3e4-9801927082e7",
+              "sourceStep": "/api/3/workflow_steps/be373fed-1760-531f-b8da-5aec45bcf8eb",
+              "label": "instance returned",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "ca063c28-8177-52da-a382-1c272eea7217"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Instance Found -> Summarize Not Found",
+              "targetStep": "/api/3/workflow_steps/8fc5066c-068f-517d-9ac7-2e599826bea6",
+              "sourceStep": "/api/3/workflow_steps/be373fed-1760-531f-b8da-5aec45bcf8eb",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "26ff1440-8cd9-51a0-8c84-ab5ea2e71efb"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Already Tagged -> Summarize Already Tagged",
+              "targetStep": "/api/3/workflow_steps/6e82be2b-1055-5108-8682-4366ca0b65cf",
+              "sourceStep": "/api/3/workflow_steps/9fecd26d-aee7-5a9b-b3e4-9801927082e7",
+              "label": "owner tag already set to the value",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "a4b78e5a-1aae-59c4-ad0d-fba0c98c390b"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Already Tagged -> Ask For Approval",
+              "targetStep": "/api/3/workflow_steps/e489781e-d367-5253-8484-6fcd358cec5c",
+              "sourceStep": "/api/3/workflow_steps/9fecd26d-aee7-5a9b-b3e4-9801927082e7",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "f89df3b4-e605-576c-b9d9-95d60e1d1bd4"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Ask For Approval -> Add Owner Tag",
+              "targetStep": "/api/3/workflow_steps/83537e80-65a8-5c43-b064-4477cce04e4a",
+              "sourceStep": "/api/3/workflow_steps/e489781e-d367-5253-8484-6fcd358cec5c",
+              "label": "Approve",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "152e86a3-f7e1-5613-a932-9815e90c7bd1"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Ask For Approval -> Summarize Rejected",
+              "targetStep": "/api/3/workflow_steps/d99ed9dc-16b5-5112-9290-c4aba3e2c0ee",
+              "sourceStep": "/api/3/workflow_steps/e489781e-d367-5253-8484-6fcd358cec5c",
+              "label": "Reject",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "cc32cf34-233f-5aa2-af23-a7d7002344d3"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Add Owner Tag -> Read Back",
+              "targetStep": "/api/3/workflow_steps/fb60c56b-9dab-5fca-bade-32676f067a84",
+              "sourceStep": "/api/3/workflow_steps/83537e80-65a8-5c43-b064-4477cce04e4a",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "0ce7a0ef-0c1d-59ce-b646-9e64f585a689"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Read Back -> Check Tag Landed",
+              "targetStep": "/api/3/workflow_steps/e45c2a5b-b5b5-5785-9961-410ba8668ae4",
+              "sourceStep": "/api/3/workflow_steps/fb60c56b-9dab-5fca-bade-32676f067a84",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "3113f961-47b5-5039-b4fb-203f8de1f28d"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Check Tag Landed -> Summarize Tagged",
+              "targetStep": "/api/3/workflow_steps/b426225d-57d7-5cb0-a13c-7e0047ae544c",
+              "sourceStep": "/api/3/workflow_steps/e45c2a5b-b5b5-5785-9961-410ba8668ae4",
+              "label": "tag present on read-back",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "eda807ff-bab1-5323-ba00-7f49657411a1"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Check Tag Landed -> Summarize Tag Unverified",
+              "targetStep": "/api/3/workflow_steps/25c5a86f-f463-50d8-bf78-8a6ffc382ebf",
+              "sourceStep": "/api/3/workflow_steps/e45c2a5b-b5b5-5785-9961-410ba8668ae4",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "8c51542a-8e5c-59e5-b9b1-ed233857ecd4"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Tagged -> End",
+              "targetStep": "/api/3/workflow_steps/3fcb49cb-adff-5a20-865a-c6fb10f036fd",
+              "sourceStep": "/api/3/workflow_steps/b426225d-57d7-5cb0-a13c-7e0047ae544c",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "4629ee80-57da-5b48-91ef-5973a6b64feb"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Tag Unverified -> End",
+              "targetStep": "/api/3/workflow_steps/3fcb49cb-adff-5a20-865a-c6fb10f036fd",
+              "sourceStep": "/api/3/workflow_steps/25c5a86f-f463-50d8-bf78-8a6ffc382ebf",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "b68f2d81-bf6e-5eb5-808b-12e63b5cc346"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Already Tagged -> End",
+              "targetStep": "/api/3/workflow_steps/3fcb49cb-adff-5a20-865a-c6fb10f036fd",
+              "sourceStep": "/api/3/workflow_steps/6e82be2b-1055-5108-8682-4366ca0b65cf",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "d543c01d-6993-5cef-b995-73a8e4b0d159"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Rejected -> End",
+              "targetStep": "/api/3/workflow_steps/3fcb49cb-adff-5a20-865a-c6fb10f036fd",
+              "sourceStep": "/api/3/workflow_steps/d99ed9dc-16b5-5112-9290-c4aba3e2c0ee",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e00f2461-833c-555b-92ec-735607904b0e"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Not Found -> End",
+              "targetStep": "/api/3/workflow_steps/3fcb49cb-adff-5a20-865a-c6fb10f036fd",
+              "sourceStep": "/api/3/workflow_steps/8fc5066c-068f-517d-9ac7-2e599826bea6",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "6b54e11d-f76b-5aa4-9578-37580077251d"
+            }
+          ],
+          "groups": [],
+          "priority": "/api/3/picklists/9e8d41e4-8ada-4a2c-bd02-07f62c6d0a00",
+          "playbookOrigin": null,
+          "isEditable": true,
+          "uuid": "1fbc3148-016e-5947-be4e-d4527ceda55b",
+          "owners": [],
+          "isPrivate": false
+        },
+        {
+          "@type": "Workflow",
+          "name": "Security Group Exposure Check",
+          "aliasName": null,
+          "tag": "#AWS EC2",
+          "recordTags": [],
+          "description": "Problem: a security group that allows 0.0.0.0/0 on a port other than the web ports (80 and 443) exposes a service to the whole internet. This playbook reads every security group in the region (all pages), counts the IPv4 world-open rules outside 80 and 443, marks the sensitive ports (SSH, RDP, databases) and lists each one for review. It changes no rule; removing an exposure is an approved change.",
+          "isActive": true,
+          "debug": false,
+          "singleRecordExecution": false,
+          "remoteExecutableFlag": 0,
+          "parameters": [],
+          "synchronous": false,
+          "lastModifyDate": 1796687564,
+          "collection": "/api/3/workflow_collections/1217eee2-a3d9-5da5-a016-c0fcd787d520",
+          "versions": [],
+          "triggerStep": "/api/3/workflow_steps/46eb9b62-04cb-5fbd-8f06-17ca3d221883",
+          "steps": [
+            {
+              "@type": "WorkflowStep",
+              "name": "Start",
+              "description": null,
+              "arguments": {
+                "title": "Security Group Exposure Check",
+                "resources": [
+                  "alerts"
+                ],
+                "route": "e915d698-df7e-51bb-8b70-6a696c951db6",
+                "inputVariables": [],
+                "step_variables": {
+                  "input": {
+                    "params": [],
+                    "records": "{{vars.input.records}}"
+                  }
+                },
+                "triggerOnSource": true,
+                "triggerOnReplicate": false,
+                "noRecordExecution": true,
+                "singleRecordExecution": false,
+                "__triggerLimit": true,
+                "executeButtonText": "Execute",
+                "showToasterMessage": {
+                  "visible": false,
+                  "messageVisible": true
+                },
+                "displayConditions": {
+                  "alerts": {
+                    "sort": [],
+                    "limit": 30,
+                    "logic": "AND",
+                    "filters": []
+                  }
+                }
+              },
+              "status": null,
+              "top": "120",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/f414d039-bb0d-4e59-9c39-a8f1e880b18a",
+              "group": null,
+              "uuid": "46eb9b62-04cb-5fbd-8f06-17ca3d221883"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Scan Groups",
+              "description": null,
+              "arguments": {
+                "connector": "aws-extended",
+                "operation": "generic_action",
+                "params": {
+                  "service": "ec2",
+                  "api_action": "describe_security_groups",
+                  "paginate": true,
+                  "read_only": true
+                },
+                "ignore_errors": true,
+                "version": "1.0.1",
+                "name": "AWS EC2 (Extended)",
+                "operationTitle": "Generic AWS API Action",
+                "step_variables": [],
+                "pickFromTenant": false,
+                "config": ""
+              },
+              "status": null,
+              "top": "250",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "c1bda9c9-365e-5cd0-8189-ba4c91cf0eff"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Scan Succeeded",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "groups returned",
+                    "condition": "{{ vars.steps.Scan_Groups.data is defined and vars.steps.Scan_Groups.data is not none and vars.steps.Scan_Groups.data.SecurityGroups is defined }}",
+                    "step_iri": "/api/3/workflow_steps/865e3aec-55a9-551a-a0b4-655d33b83b3a",
+                    "step_name": "Count Exposures"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/69314d21-bb34-5a7c-9635-281bc308cd9c",
+                    "step_name": "Report Scan Failed"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "380",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "cfcf32ab-6ecb-5295-adf6-00c6fcf114f8"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Count Exposures",
+              "description": null,
+              "arguments": {
+                "exposed_count": "{% set ns = namespace(n=0) %}{% for g in vars.steps.Scan_Groups.data.SecurityGroups %}{% for p in g.IpPermissions | default([]) %}{% for r in p.IpRanges | default([]) %}{% if r.CidrIp == '0.0.0.0/0' and not (p.IpProtocol in ['tcp', 'udp', '6', '17'] and p.get('FromPort', -1) in [80, 443] and p.get('ToPort', -1) in [80, 443]) %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{% endfor %}{% endfor %}{{ ns.n }}"
+              },
+              "status": null,
+              "top": "510",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "865e3aec-55a9-551a-a0b4-655d33b83b3a"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Exposures Found",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "world-open rules outside 80 and 443",
+                    "condition": "{{ vars.exposed_count | int > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/1b7d4357-a9bc-5193-93da-66edb147feb7",
+                    "step_name": "Summarize Exposed"
+                  },
+                  {
+                    "option": "Else",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/4bceab8f-ee47-5e3a-af25-12e47ea08d69",
+                    "step_name": "Summarize Clean"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "640",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "5c4f7556-e55e-54d0-999e-cab71076a468"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Exposed",
+              "description": null,
+              "arguments": {
+                "summary": "{%- set sensitive = [22, 23, 445, 1433, 1521, 3306, 3389, 5432, 6379, 9200, 27017] -%}\n{%- set ns = namespace(n=0) -%}\nSecurity group scan: {{ vars.steps.Scan_Groups.data.SecurityGroups | length }} group(s) reviewed, {{ vars.exposed_count }} IPv4 world-open rule(s) (0.0.0.0/0) outside ports 80 and 443. No rule was changed.\n{% for g in vars.steps.Scan_Groups.data.SecurityGroups -%}\n{%- for p in g.IpPermissions | default([]) -%}\n{%- for r in p.IpRanges | default([]) -%}\n{%- if r.CidrIp == '0.0.0.0/0' and not (p.IpProtocol in ['tcp', 'udp', '6', '17'] and p.get('FromPort', -1) in [80, 443] and p.get('ToPort', -1) in [80, 443]) %}\n- {{ g.GroupId }} ({{ g.GroupName }}): {{ 'ALL protocols and ports' if p.IpProtocol == '-1' else (p.IpProtocol | string | upper) ~ ' ' ~ (p.FromPort | string) ~ ('-' ~ (p.ToPort | string) if p.ToPort != p.FromPort else '') }}{{ ' SENSITIVE PORT' if (p.FromPort is defined and p.FromPort in sensitive) or p.IpProtocol == '-1' else '' }}\n{%- set ns.n = ns.n + 1 %}\n{%- endif -%}\n{%- endfor -%}\n{%- endfor -%}\n{%- endfor %}\nDecision: review each listed rule. Sensitive or all-protocol rules should be restricted to known source ranges through the approved change process.\n"
+              },
+              "status": null,
+              "top": "770",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "1b7d4357-a9bc-5193-93da-66edb147feb7"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Summarize Clean",
+              "description": null,
+              "arguments": {
+                "summary": "Security group scan: {{ vars.steps.Scan_Groups.data.SecurityGroups | length }} group(s) reviewed. No IPv4 0.0.0.0/0 rule outside ports 80 and 443. Decision: no action needed. No rule was changed."
+              },
+              "status": null,
+              "top": "770",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "4bceab8f-ee47-5e3a-af25-12e47ea08d69"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Report Scan Failed",
+              "description": null,
+              "arguments": {
+                "summary": "Security group scan NOT completed: AWS did not return the group list. Check the connector's IAM permission for ec2:DescribeSecurityGroups and the region, then run again. No rule was changed."
+              },
+              "status": null,
+              "top": "510",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "69314d21-bb34-5a7c-9635-281bc308cd9c"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "End",
+              "description": null,
+              "arguments": {
+                "connector": "cyops_utilities",
+                "operation": "no_op",
+                "config": "",
+                "params": {},
+                "version": "3.7.2",
+                "name": "Utilities",
+                "operationTitle": "Utils: No Operation",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "900",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "cd5766ca-183c-5c3e-bc12-430ee0a92387"
+            }
+          ],
+          "routes": [
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start -> Scan Groups",
+              "targetStep": "/api/3/workflow_steps/c1bda9c9-365e-5cd0-8189-ba4c91cf0eff",
+              "sourceStep": "/api/3/workflow_steps/46eb9b62-04cb-5fbd-8f06-17ca3d221883",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "1a068e80-40e7-5cc1-aab3-c4d445d75b26"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Scan Groups -> Scan Succeeded",
+              "targetStep": "/api/3/workflow_steps/cfcf32ab-6ecb-5295-adf6-00c6fcf114f8",
+              "sourceStep": "/api/3/workflow_steps/c1bda9c9-365e-5cd0-8189-ba4c91cf0eff",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e375c07e-04e8-59fc-9e40-f0470b56fc7a"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Scan Succeeded -> Count Exposures",
+              "targetStep": "/api/3/workflow_steps/865e3aec-55a9-551a-a0b4-655d33b83b3a",
+              "sourceStep": "/api/3/workflow_steps/cfcf32ab-6ecb-5295-adf6-00c6fcf114f8",
+              "label": "groups returned",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "a12a12d8-ab07-59a3-8a81-69f7238214ec"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Scan Succeeded -> Report Scan Failed",
+              "targetStep": "/api/3/workflow_steps/69314d21-bb34-5a7c-9635-281bc308cd9c",
+              "sourceStep": "/api/3/workflow_steps/cfcf32ab-6ecb-5295-adf6-00c6fcf114f8",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "fe62b157-ae8a-5099-b003-876fc1e95364"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Count Exposures -> Exposures Found",
+              "targetStep": "/api/3/workflow_steps/5c4f7556-e55e-54d0-999e-cab71076a468",
+              "sourceStep": "/api/3/workflow_steps/865e3aec-55a9-551a-a0b4-655d33b83b3a",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "c14512d3-b1bb-559e-abab-5ddc92dd5a42"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Exposures Found -> Summarize Exposed",
+              "targetStep": "/api/3/workflow_steps/1b7d4357-a9bc-5193-93da-66edb147feb7",
+              "sourceStep": "/api/3/workflow_steps/5c4f7556-e55e-54d0-999e-cab71076a468",
+              "label": "world-open rules outside 80 and 443",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "f405c03e-32ac-506a-ad1f-fff5cee76eaf"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Exposures Found -> Summarize Clean",
+              "targetStep": "/api/3/workflow_steps/4bceab8f-ee47-5e3a-af25-12e47ea08d69",
+              "sourceStep": "/api/3/workflow_steps/5c4f7556-e55e-54d0-999e-cab71076a468",
+              "label": "Else",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "2951111e-3cb5-5389-a427-1b5c223931b3"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Exposed -> End",
+              "targetStep": "/api/3/workflow_steps/cd5766ca-183c-5c3e-bc12-430ee0a92387",
+              "sourceStep": "/api/3/workflow_steps/1b7d4357-a9bc-5193-93da-66edb147feb7",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "e1311f38-4def-5db3-a16b-df5068e8b439"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Summarize Clean -> End",
+              "targetStep": "/api/3/workflow_steps/cd5766ca-183c-5c3e-bc12-430ee0a92387",
+              "sourceStep": "/api/3/workflow_steps/4bceab8f-ee47-5e3a-af25-12e47ea08d69",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "24415513-134e-54bb-a618-a103ec010246"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Report Scan Failed -> End",
+              "targetStep": "/api/3/workflow_steps/cd5766ca-183c-5c3e-bc12-430ee0a92387",
+              "sourceStep": "/api/3/workflow_steps/69314d21-bb34-5a7c-9635-281bc308cd9c",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "65dc5c6e-f685-5031-b945-d710aad45d2e"
+            }
+          ],
+          "groups": [],
+          "priority": "/api/3/picklists/9e8d41e4-8ada-4a2c-bd02-07f62c6d0a00",
+          "playbookOrigin": null,
+          "isEditable": true,
+          "uuid": "c9abfc95-1682-5f8e-8362-0fc61f8cb0c1",
+          "owners": [],
+          "isPrivate": false
+        }
+      ]
+    }
+  ]
+}

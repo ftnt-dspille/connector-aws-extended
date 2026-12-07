@@ -9,7 +9,7 @@
   "metadata": {
     "name": "aws-extended",
     "label": "AWS EC2 (Extended)",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "publisher": "Community",
     "cs_approved": false,
     "cs_compatible": true,

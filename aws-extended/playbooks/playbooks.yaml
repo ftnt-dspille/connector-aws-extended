@@ -1,0 +1,334 @@
+# Source of truth for the sample playbook collection shipped with the AWS EC2 (Extended) connector.
+# Build playbooks/playbooks.json from this file:
+#   fsrpb compile playbooks/playbooks.yaml -o playbooks/playbooks.json
+#
+# Every playbook is a use case: it chains connector operations, makes a decision on what AWS
+# returned, and ends with a plain-language summary in the "summary" variable that an analyst can
+# act on. Only one playbook writes to AWS, and only after a human approves it on the form; the
+# rest read. Nothing here creates, stops, terminates or re-rules a resource on its own.
+
+collection: Sample - AWS EC2 (Extended) - 1.0.1
+description: >-
+  Use-case playbooks for the AWS EC2 (Extended) connector. They triage one instance's health
+  from its state and status checks, tag an instance's owner after an analyst approves it, and
+  scan every security group for world-open (0.0.0.0/0) rules outside the web ports.
+visible: true
+
+playbooks:
+
+  # ---------------------------------------------------------------------------
+  # Instance health triage (read only)
+  # ---------------------------------------------------------------------------
+
+  - name: "Instance Health Triage"
+    description: "Problem: an EC2 instance is reported as down or slow and the analyst needs to know, before touching it, whether AWS itself sees a fault. This playbook reads the instance, stops early if it is not running (a stopped instance is a decision, not a fault), reads its system and instance status checks, and says healthy, still initialising, or impaired with the next step. It never reboots or stops the instance."
+    tag: "#AWS EC2"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Instance Health Triage"
+        requires_record: false
+        inputVariables:
+          - {name: instance_id, label: "EC2 instance ID (e.g. i-0123456789abcdef0)", formType: text}
+        next: Prepare
+
+      - name: Prepare
+        type: set_variable
+        vars:
+          instance_id: "{{ vars.input.params.instance_id | trim }}"
+        next: Describe Instance
+
+      - name: Describe Instance
+        type: connector
+        connector: aws-extended
+        operation: describe_instance
+        params:
+          instance_id: "{{ vars.instance_id }}"
+        ignore_errors: true
+        next: Instance Found
+
+      - name: Instance Found
+        type: decision
+        conditions:
+          - display: instance returned
+            when: "{{ vars.steps.Describe_Instance.data is defined and vars.steps.Describe_Instance.data is not none and vars.steps.Describe_Instance.data.Reservations | length > 0 }}"
+            next: Check State
+        default: Summarize Not Found
+
+      - name: Check State
+        type: decision
+        conditions:
+          - display: instance is running
+            when: "{{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].State.Name == 'running' }}"
+            next: Get Status Checks
+        default: Summarize Not Running
+
+      - name: Get Status Checks
+        type: connector
+        connector: aws-extended
+        operation: generic_action
+        params:
+          service: ec2
+          api_action: describe_instance_status
+          payload: "{{ {'InstanceIds': [vars.instance_id], 'IncludeAllInstances': true} | tojson }}"
+          paginate: false
+          read_only: true
+        ignore_errors: true
+        next: Status Decision
+
+      - name: Status Decision
+        type: decision
+        conditions:
+          - display: both status checks ok
+            when: "{{ vars.steps.Get_Status_Checks.data is defined and vars.steps.Get_Status_Checks.data is not none and vars.steps.Get_Status_Checks.data.InstanceStatuses | length > 0 and vars.steps.Get_Status_Checks.data.InstanceStatuses[0].SystemStatus.Status == 'ok' and vars.steps.Get_Status_Checks.data.InstanceStatuses[0].InstanceStatus.Status == 'ok' }}"
+            next: Summarize Healthy
+        default: Summarize Impaired
+
+      - name: Summarize Healthy
+        type: set_variable
+        vars:
+          summary: |
+            {%- set i = vars.steps.Describe_Instance.data.Reservations[0].Instances[0] -%}
+            {%- set s = vars.steps.Get_Status_Checks.data.InstanceStatuses[0] -%}
+            Instance {{ vars.instance_id }} ({{ i.InstanceType }}, {{ i.Placement.AvailabilityZone }}) is running and AWS reports both status checks as ok.
+            System status: {{ s.SystemStatus.Status }}. Instance status: {{ s.InstanceStatus.Status }}.
+            Decision: healthy from AWS's view. If an application is still failing, investigate inside the instance; no AWS action is needed.
+        next: End
+
+      - name: Summarize Impaired
+        type: set_variable
+        vars:
+          summary: |
+            {%- set ok = vars.steps.Get_Status_Checks.data if (vars.steps.Get_Status_Checks.data is defined and vars.steps.Get_Status_Checks.data is not none) else none -%}
+            {%- set st = ok.InstanceStatuses[0] if (ok is not none and ok.InstanceStatuses | length > 0) else none -%}
+            {%- if st is none -%}
+            Instance {{ vars.instance_id }} is running but AWS returned no status record yet. A freshly started instance needs a few minutes to report status. Run this triage again shortly. No change was made.
+            {%- else -%}
+            Instance {{ vars.instance_id }} is running and AWS reports a problem: system status {{ st.SystemStatus.Status }}, instance status {{ st.InstanceStatus.Status }}.
+            Decision: {{ 'still initialising, wait and run again' if (st.SystemStatus.Status == 'initializing' or st.InstanceStatus.Status == 'initializing') else 'impaired, an analyst must decide the recovery (reboot, or stop and start for a host fault). No change was made by this playbook.' }}
+            {%- endif %}
+        next: End
+
+      - name: Summarize Not Running
+        type: set_variable
+        vars:
+          summary: "Instance {{ vars.instance_id }} is {{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].State.Name }}, not running, so AWS status checks do not apply. Decision: if the instance should be running, start it through the approved change process; this playbook made no change."
+        next: End
+
+      - name: Summarize Not Found
+        type: set_variable
+        vars:
+          summary: "Instance {{ vars.instance_id }} was not returned by AWS. Check the ID and the region in the connector configuration. No change was made."
+        next: End
+
+      - name: End
+        type: end
+
+  # ---------------------------------------------------------------------------
+  # Inventory and tag an owner (approval-gated write)
+  # ---------------------------------------------------------------------------
+
+  - name: "Inventory and Tag Instance Owner"
+    description: "Problem: an instance has no owner tag, so nobody is accountable for its cost or its patching. This playbook reads the instance inventory (state, type, zone and current tag keys), checks whether the owner tag is already set to the requested value, and if not asks an analyst to approve the tag on a form. Only an approved request writes the tag, and the playbook reads the instance back to confirm it."
+    tag: "#AWS EC2"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Inventory and Tag Instance Owner"
+        requires_record: false
+        inputVariables:
+          - {name: instance_id, label: "EC2 instance ID", formType: text}
+          - {name: owner_tag_key, label: "Tag key (blank = Owner)", formType: text}
+          - {name: owner_tag_value, label: "Owner value to set (e.g. team name)", formType: text}
+        next: Prepare
+
+      - name: Prepare
+        type: set_variable
+        vars:
+          instance_id: "{{ vars.input.params.instance_id | trim }}"
+          tag_key: "{{ vars.input.params.owner_tag_key | default('', true) | trim or 'Owner' }}"
+          tag_value: "{{ vars.input.params.owner_tag_value | trim }}"
+        next: Describe Instance
+
+      - name: Describe Instance
+        type: connector
+        connector: aws-extended
+        operation: describe_instance
+        params:
+          instance_id: "{{ vars.instance_id }}"
+        ignore_errors: true
+        next: Instance Found
+
+      - name: Instance Found
+        type: decision
+        conditions:
+          - display: instance returned
+            when: "{{ vars.steps.Describe_Instance.data is defined and vars.steps.Describe_Instance.data is not none and vars.steps.Describe_Instance.data.Reservations | length > 0 }}"
+            next: Already Tagged
+        default: Summarize Not Found
+
+      - name: Already Tagged
+        type: decision
+        conditions:
+          - display: owner tag already set to the value
+            when: "{{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].Tags | default([]) | selectattr('Key', 'equalto', vars.tag_key) | selectattr('Value', 'equalto', vars.tag_value) | list | length > 0 }}"
+            next: Summarize Already Tagged
+        default: Ask For Approval
+
+      - name: Ask For Approval
+        type: manual_input
+        title: "Approve owner tag on {{ vars.instance_id }}?"
+        description: "Set {{ vars.tag_key }}={{ vars.tag_value }} on instance {{ vars.instance_id }}. Current tag keys on the instance: {{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].Tags | default([]) | map(attribute='Key') | list | join(', ') or 'none' }}. Approving writes one tag and changes nothing else."
+        options:
+          - display: Approve
+            primary: true
+            next: Add Owner Tag
+          - display: Reject
+            next: Summarize Rejected
+
+      - name: Add Owner Tag
+        type: connector
+        connector: aws-extended
+        operation: add_tag_to_instance
+        params:
+          instance_id: "{{ vars.instance_id }}"
+          tag_key: "{{ vars.tag_key }}"
+          tag_value: "{{ vars.tag_value }}"
+        ignore_errors: true
+        next: Read Back
+
+      - name: Read Back
+        type: connector
+        connector: aws-extended
+        operation: describe_instance
+        params:
+          instance_id: "{{ vars.instance_id }}"
+        ignore_errors: true
+        next: Check Tag Landed
+
+      - name: Check Tag Landed
+        type: decision
+        conditions:
+          - display: tag present on read-back
+            when: "{{ vars.steps.Read_Back.data is defined and vars.steps.Read_Back.data is not none and vars.steps.Read_Back.data.Reservations[0].Instances[0].Tags | default([]) | selectattr('Key', 'equalto', vars.tag_key) | selectattr('Value', 'equalto', vars.tag_value) | list | length > 0 }}"
+            next: Summarize Tagged
+        default: Summarize Tag Unverified
+
+      - name: Summarize Tagged
+        type: set_variable
+        vars:
+          summary: "Owner tag set on {{ vars.instance_id }}: {{ vars.tag_key }}={{ vars.tag_value }}. Read back from AWS: the tag is present. Instance state is {{ vars.steps.Read_Back.data.Reservations[0].Instances[0].State.Name }}; nothing else was changed."
+        next: End
+
+      - name: Summarize Tag Unverified
+        type: set_variable
+        vars:
+          summary: "The tag write on {{ vars.instance_id }} was requested but the read-back does not show {{ vars.tag_key }}={{ vars.tag_value }}. Check the instance in the AWS console and the connector's IAM permission for ec2:CreateTags."
+        next: End
+
+      - name: Summarize Already Tagged
+        type: set_variable
+        vars:
+          summary: "No change: {{ vars.instance_id }} already has {{ vars.tag_key }}={{ vars.tag_value }}. Instance state {{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].State.Name }}, type {{ vars.steps.Describe_Instance.data.Reservations[0].Instances[0].InstanceType }}."
+        next: End
+
+      - name: Summarize Rejected
+        type: set_variable
+        vars:
+          summary: "No change: the owner tag on {{ vars.instance_id }} was rejected by the analyst. The instance is as it was."
+        next: End
+
+      - name: Summarize Not Found
+        type: set_variable
+        vars:
+          summary: "Instance {{ vars.instance_id }} was not returned by AWS. Check the ID and the region in the connector configuration. No tag was written."
+        next: End
+
+      - name: End
+        type: end
+
+  # ---------------------------------------------------------------------------
+  # Security group exposure (read only)
+  # ---------------------------------------------------------------------------
+
+  - name: "Security Group Exposure Check"
+    description: "Problem: a security group that allows 0.0.0.0/0 on a port other than the web ports (80 and 443) exposes a service to the whole internet. This playbook reads every security group in the region (all pages), counts the IPv4 world-open rules outside 80 and 443, marks the sensitive ports (SSH, RDP, databases) and lists each one for review. It changes no rule; removing an exposure is an approved change."
+    tag: "#AWS EC2"
+    steps:
+      - name: Start
+        type: start
+        module: alerts
+        button_label: "Security Group Exposure Check"
+        requires_record: false
+        next: Scan Groups
+
+      - name: Scan Groups
+        type: connector
+        connector: aws-extended
+        operation: generic_action
+        params:
+          service: ec2
+          api_action: describe_security_groups
+          paginate: true
+          read_only: true
+        ignore_errors: true
+        next: Scan Succeeded
+
+      - name: Scan Succeeded
+        type: decision
+        conditions:
+          - display: groups returned
+            when: "{{ vars.steps.Scan_Groups.data is defined and vars.steps.Scan_Groups.data is not none and vars.steps.Scan_Groups.data.SecurityGroups is defined }}"
+            next: Count Exposures
+        default: Report Scan Failed
+
+      - name: Count Exposures
+        type: set_variable
+        vars:
+          exposed_count: "{% set ns = namespace(n=0) %}{% for g in vars.steps.Scan_Groups.data.SecurityGroups %}{% for p in g.IpPermissions | default([]) %}{% for r in p.IpRanges | default([]) %}{% if r.CidrIp == '0.0.0.0/0' and not (p.IpProtocol in ['tcp', 'udp', '6', '17'] and p.get('FromPort', -1) in [80, 443] and p.get('ToPort', -1) in [80, 443]) %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{% endfor %}{% endfor %}{{ ns.n }}"
+        next: Exposures Found
+
+      - name: Exposures Found
+        type: decision
+        conditions:
+          - display: world-open rules outside 80 and 443
+            when: "{{ vars.exposed_count | int > 0 }}"
+            next: Summarize Exposed
+        default: Summarize Clean
+
+      - name: Summarize Exposed
+        type: set_variable
+        vars:
+          summary: |
+            {%- set sensitive = [22, 23, 445, 1433, 1521, 3306, 3389, 5432, 6379, 9200, 27017] -%}
+            {%- set ns = namespace(n=0) -%}
+            Security group scan: {{ vars.steps.Scan_Groups.data.SecurityGroups | length }} group(s) reviewed, {{ vars.exposed_count }} IPv4 world-open rule(s) (0.0.0.0/0) outside ports 80 and 443. No rule was changed.
+            {% for g in vars.steps.Scan_Groups.data.SecurityGroups -%}
+            {%- for p in g.IpPermissions | default([]) -%}
+            {%- for r in p.IpRanges | default([]) -%}
+            {%- if r.CidrIp == '0.0.0.0/0' and not (p.IpProtocol in ['tcp', 'udp', '6', '17'] and p.get('FromPort', -1) in [80, 443] and p.get('ToPort', -1) in [80, 443]) %}
+            - {{ g.GroupId }} ({{ g.GroupName }}): {{ 'ALL protocols and ports' if p.IpProtocol == '-1' else (p.IpProtocol | string | upper) ~ ' ' ~ (p.FromPort | string) ~ ('-' ~ (p.ToPort | string) if p.ToPort != p.FromPort else '') }}{{ ' SENSITIVE PORT' if (p.FromPort is defined and p.FromPort in sensitive) or p.IpProtocol == '-1' else '' }}
+            {%- set ns.n = ns.n + 1 %}
+            {%- endif -%}
+            {%- endfor -%}
+            {%- endfor -%}
+            {%- endfor %}
+            Decision: review each listed rule. Sensitive or all-protocol rules should be restricted to known source ranges through the approved change process.
+        next: End
+
+      - name: Summarize Clean
+        type: set_variable
+        vars:
+          summary: "Security group scan: {{ vars.steps.Scan_Groups.data.SecurityGroups | length }} group(s) reviewed. No IPv4 0.0.0.0/0 rule outside ports 80 and 443. Decision: no action needed. No rule was changed."
+        next: End
+
+      - name: Report Scan Failed
+        type: set_variable
+        vars:
+          summary: "Security group scan NOT completed: AWS did not return the group list. Check the connector's IAM permission for ec2:DescribeSecurityGroups and the region, then run again. No rule was changed."
+        next: End
+
+      - name: End
+        type: end
